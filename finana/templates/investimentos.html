@@ -1,19 +1,109 @@
 {% extends "base.html" %}
 {% block title %}Investimentos{% endblock %}
 {% block page_title %}Investimentos{% endblock %}
-{% block page_subtitle %}Acesse diretamente sua custódia oficial na B3{% endblock %}
+{% block page_subtitle %}Separados das contas. Atualize o valor quando olhar o app do banco{% endblock %}
 
 {% block content %}
-<div class="card max-w-2xl mx-auto text-center">
-    <h3 class="text-xl lg:text-2xl font-bold mb-3 text-white">Área do Investidor - B3</h3>
-    <p class="text-gray-400 text-sm mb-8">
-        Consulte sua custódia oficial, extratos, dividendos, notas de corretagem e investimentos
-        consolidados na bolsa brasileira. Tudo direto da fonte, sem intermediários.
-    </p>
-    <a href="https://www.investidor.b3.com.br/login"
-       target="_blank"
-       class="inline-block py-3 px-8 rounded-xl bg-marca text-white font-bold text-sm hover:opacity-90 transition-opacity">
-        Acessar B3 (Área do Investidor) ↗
-    </a>
+<div class="grid grid-cols-1 sm:grid-cols-2 gap-4 lg:gap-6 mb-8">
+    <div class="card">
+        <h3 class="text-gray-400 text-xs font-semibold uppercase tracking-wider mb-2">Total investido</h3>
+        <p class="text-2xl lg:text-3xl font-bold text-white">{{ totais.total | brl }}</p>
+    </div>
+    <div class="card">
+        <h3 class="text-gray-400 text-xs font-semibold uppercase tracking-wider mb-2">Resgate imediato</h3>
+        <p class="text-2xl lg:text-3xl font-bold text-emerald-400">{{ totais.liquido | brl }}</p>
+        <p class="text-xs text-gray-500 mt-1">Entra no "Disponível Real" da Visão Geral</p>
+    </div>
+</div>
+
+<div class="grid grid-cols-1 lg:grid-cols-3 gap-6 lg:gap-8">
+    <div class="card lg:col-span-1 h-fit">
+        <h3 class="text-lg font-bold mb-4">Novo Investimento</h3>
+        <form method="POST" class="flex flex-col gap-4">
+            <div>
+                <label for="inv-nome" class="block text-xs text-gray-400 mb-1">Nome</label>
+                <input id="inv-nome" type="text" name="name" required class="w-full px-4 py-2 rounded-xl text-sm" placeholder="Ex: CDB liquidez diária">
+            </div>
+            <div>
+                <label for="inv-inst" class="block text-xs text-gray-400 mb-1">Instituição</label>
+                <input id="inv-inst" type="text" name="institution" required class="w-full px-4 py-2 rounded-xl text-sm" placeholder="Ex: Inter">
+            </div>
+            <div>
+                <label for="inv-tipo" class="block text-xs text-gray-400 mb-1">Tipo</label>
+                <select id="inv-tipo" name="kind" class="w-full px-4 py-2 rounded-xl text-sm">
+                    {% for valor, nome in tipos.items() %}<option value="{{ valor }}">{{ nome }}</option>{% endfor %}
+                </select>
+            </div>
+            <div>
+                <label for="inv-valor" class="block text-xs text-gray-400 mb-1">Valor atual (R$)</label>
+                <input id="inv-valor" type="text" name="amount" required class="w-full px-4 py-2 rounded-xl text-sm" placeholder="0,00">
+            </div>
+            <div>
+                <label for="inv-data" class="block text-xs text-gray-400 mb-1">Valor em</label>
+                <input id="inv-data" type="date" name="date" value="{{ hoje }}" class="w-full px-4 py-2 rounded-xl text-sm">
+            </div>
+            <div>
+                <label for="inv-liq" class="block text-xs text-gray-400 mb-1">Liquidez</label>
+                <select id="inv-liq" name="liquidity" class="w-full px-4 py-2 rounded-xl text-sm">
+                    {% for valor, nome in liquidez.items() %}<option value="{{ valor }}">{{ nome }}</option>{% endfor %}
+                </select>
+            </div>
+            <div>
+                <label for="inv-venc" class="block text-xs text-gray-400 mb-1">Vencimento (opcional)</label>
+                <input id="inv-venc" type="date" name="maturity_date" class="w-full px-4 py-2 rounded-xl text-sm">
+            </div>
+            <button type="submit" class="mt-2 py-3 rounded-xl bg-marca text-white font-bold text-sm hover:opacity-90 transition-opacity">Cadastrar Investimento</button>
+        </form>
+    </div>
+
+    <div class="lg:col-span-2 flex flex-col gap-6">
+        {% for g in grupos %}
+        <div class="card">
+            <div class="flex justify-between items-baseline mb-4">
+                <h3 class="text-lg font-bold">{{ g.nome }}</h3>
+                <span class="font-bold text-white">{{ g.total | brl }}</span>
+            </div>
+            <div class="flex flex-col gap-3">
+                {% for i in g.itens %}
+                <div class="border-b border-borda pb-3">
+                    <div class="flex justify-between items-start gap-3">
+                        <div>
+                            <p class="font-bold text-white text-sm">{{ i.name }} <span class="text-xs text-gray-400 font-normal">({{ i.institution }})</span></p>
+                            <p class="text-xs text-gray-500">
+                                {{ liquidez[i.liquidity] }}{% if i.maturity_date %} · vence em {{ i.maturity_date | data_br }}{% endif %}
+                                · valor de {{ i.balance_date | data_br }}
+                            </p>
+                        </div>
+                        <span class="font-bold text-white text-sm whitespace-nowrap">{{ i.amount | brl }}</span>
+                    </div>
+                    <details class="mt-2">
+                        <summary class="text-xs text-gray-400 cursor-pointer">Atualizar valor ou encerrar</summary>
+                        <div class="flex flex-wrap items-end gap-2 mt-2">
+                            <form action="{{ url_for('investimentos.atualizar', id=i.id) }}" method="POST" class="flex flex-wrap items-end gap-2">
+                                <input type="text" name="amount" required aria-label="Novo valor de {{ i.name }}" class="px-3 py-1 rounded-xl text-sm w-32" placeholder="0,00">
+                                <input type="date" name="date" value="{{ hoje }}" aria-label="Data do novo valor de {{ i.name }}" class="px-3 py-1 rounded-xl text-sm">
+                                <button type="submit" class="text-xs font-semibold px-3 py-1 rounded bg-marca text-white">Salvar</button>
+                            </form>
+                            <form action="{{ url_for('investimentos.encerrar', id=i.id) }}" method="POST" onsubmit="return confirm('Encerrar este investimento? Ele sai da lista (resgatado por inteiro).');">
+                                <button type="submit" class="text-red-500 hover:text-red-400 text-xs font-semibold px-3 py-1 rounded bg-borda">Encerrar</button>
+                            </form>
+                        </div>
+                    </details>
+                </div>
+                {% endfor %}
+            </div>
+        </div>
+        {% else %}
+        <div class="card"><p class="text-gray-500 text-sm">Nenhum investimento cadastrado.</p></div>
+        {% endfor %}
+
+        <div class="card text-center">
+            <p class="text-gray-400 text-sm mb-4">Custódia oficial, extratos e notas de corretagem ficam na Área do Investidor da B3.</p>
+            <a href="https://www.investidor.b3.com.br/login" target="_blank"
+               class="inline-block py-2 px-6 rounded-xl bg-borda text-white font-bold text-sm hover:opacity-90 transition-opacity">
+                Acessar B3 (Área do Investidor) ↗
+            </a>
+        </div>
+    </div>
 </div>
 {% endblock %}

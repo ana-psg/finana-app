@@ -4,6 +4,7 @@
 # =============================================================
 
 from finana.services.cartoes import resumo_faturas
+from finana.services.investimentos import totais as totais_investimentos
 from finana.utils import add_months
 
 # O lançamento conta no mês de referência (ex: salário de 25/09 conta em outubro), não no mês da data.
@@ -74,8 +75,10 @@ def parcelas_do_mes(conn, mes):
 
 
 def visao_geral(conn, mes):
-    """Saldo total, obrigações pendentes (faturas, despesas fixas e "a pagar" até o mês) e o que sobra."""
+    """Saldo das contas, investimentos, obrigações pendentes (faturas, despesas fixas e "a pagar" até o mês)
+    e o que sobra. O disponível conta as contas e os investimentos de resgate imediato; os travados ficam fora."""
     saldo = conn.execute('SELECT COALESCE(ROUND(SUM(balance), 2), 0) FROM accounts WHERE is_active = 1').fetchone()[0]
+    investido = totais_investimentos(conn)
     # Faturas pendentes do mês E de meses anteriores (uma fatura atrasada não some)
     faturas = conn.execute(
         "SELECT COALESCE(SUM(amount), 0) FROM installments WHERE competence_month <= ? AND status = 'PENDENTE'", (mes,)
@@ -96,11 +99,13 @@ def visao_geral(conn, mes):
     obrigacoes = round(faturas + despesas_fixas + a_pagar, 2)
     return {
         'saldo': saldo,
+        'investido': investido['total'],
+        'investido_liquido': investido['liquido'],
         'faturas': round(faturas, 2),
         'despesas_fixas': round(despesas_fixas, 2),
         'a_pagar': round(a_pagar, 2),
         'obrigacoes': obrigacoes,
-        'disponivel': round(saldo - obrigacoes, 2),
+        'disponivel': round(saldo + investido['liquido'] - obrigacoes, 2),
     }
 
 

@@ -201,14 +201,15 @@ def gerar_pdf(d):
     v = d['visao_geral']
     pdf.secao(
         'Visão geral',
-        linhas=7,
-        subtitulo=f'Saldo das contas hoje e o que ainda falta pagar até {nome_mes(mes)} '
-        '(inclui pendências de meses anteriores).',
+        linhas=8,
+        subtitulo=f'Saldo das contas e dos investimentos de resgate imediato hoje, e o que ainda falta pagar '
+        f'até {nome_mes(mes)} (inclui pendências de meses anteriores).',
     )
     pdf.tabela(
         ['Item', 'Valor'],
         [
             ['Saldo total nas contas', brl(v['saldo'])],
+            ['Investimentos de resgate imediato', brl(v['investido_liquido'])],
             ['Faturas pendentes', f'- {brl(v["faturas"])}'],
             ['Despesas fixas não pagas no mês', f'- {brl(v["despesas_fixas"])}'],
             ['A pagar (pessoas) vencendo até o mês', f'- {brl(v["a_pagar"])}'],

@@ -1,8 +1,64 @@
-from flask import Blueprint, render_template
+from flask import Blueprint, flash, redirect, render_template, request, url_for
+
+from finana.db import conectar
+from finana.services import investimentos as svc
+from finana.utils import ErroNegocio, agora, data_valida, dinheiro, texto_obrigatorio
 
 bp = Blueprint('investimentos', __name__)
 
 
-@bp.route('/investimentos')
+def _data(valor):
+    return (data_valida(valor) or agora()).strftime('%Y-%m-%d')
+
+
+@bp.route('/investimentos', methods=['GET', 'POST'])
 def index():
-    return render_template('investimentos.html')
+    if request.method == 'POST':
+        f = request.form
+        try:
+            vencimento = data_valida(f.get('maturity_date'))
+            with conectar() as conn:
+                svc.criar(
+                    conn,
+                    texto_obrigatorio(f.get('name'), 'o nome do investimento'),
+                    texto_obrigatorio(f.get('institution'), 'a instituição'),
+                    f.get('kind'),
+                    dinheiro(f.get('amount'), 'Valor'),
+                    _data(f.get('date')),
+                    f.get('liquidity'),
+                    vencimento.strftime('%Y-%m-%d') if vencimento else None,
+                )
+        except ErroNegocio as e:
+            flash(str(e), 'erro')
+        return redirect(url_for('investimentos.index'))
+
+    with conectar() as conn:
+        grupos = svc.listar(conn)
+        totais = svc.totais(conn)
+    return render_template(
+        'investimentos.html',
+        grupos=grupos,
+        totais=totais,
+        tipos=svc.TIPOS,
+        liquidez=svc.LIQUIDEZ,
+        hoje=agora().strftime('%Y-%m-%d'),
+    )
+
+
+@bp.route('/investimentos/<int:id>/valor', methods=['POST'])
+def atualizar(id):
+    try:
+        with conectar() as conn:
+            svc.atualizar_valor(
+                conn, id, dinheiro(request.form.get('amount'), 'Valor'), _data(request.form.get('date'))
+            )
+    except ErroNegocio as e:
+        flash(str(e), 'erro')
+    return redirect(url_for('investimentos.index'))
+
+
+@bp.route('/investimentos/<int:id>/encerrar', methods=['POST'])
+def encerrar(id):
+    with conectar() as conn:
+        svc.encerrar(conn, id)
+    return redirect(url_for('investimentos.index'))
