@@ -15,6 +15,19 @@ CREATE TABLE IF NOT EXISTS accounts (
     is_active     INTEGER DEFAULT 1
 );
 
+-- Investimentos (fora das contas: CDB, LCI, Tesouro...). amount = valor atual; liquidity 'diaria' entra no disponível
+CREATE TABLE IF NOT EXISTS investments (
+    id             INTEGER PRIMARY KEY AUTOINCREMENT,
+    name           TEXT    NOT NULL,
+    institution    TEXT    NOT NULL,
+    kind           TEXT    NOT NULL,
+    amount         REAL    NOT NULL,
+    balance_date   TEXT    NOT NULL,
+    liquidity      TEXT    NOT NULL DEFAULT 'diaria',
+    maturity_date  TEXT,
+    is_active      INTEGER DEFAULT 1
+);
+
 -- Cartões de crédito
 CREATE TABLE IF NOT EXISTS cards (
     id           INTEGER PRIMARY KEY AUTOINCREMENT,

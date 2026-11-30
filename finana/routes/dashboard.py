@@ -21,6 +21,8 @@ def index():
     return render_template(
         'index.html',
         saldo_contas=v['saldo'],
+        investido=v['investido'],
+        investido_liquido=v['investido_liquido'],
         obrigacoes=v['obrigacoes'],
         disponivel_real=v['disponivel'],
         contas_lista=contas_lista,

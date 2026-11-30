@@ -117,6 +117,9 @@ def _migrar(conn):
     if 'invoice_payment_id' not in _colunas(conn, 'installments'):
         conn.execute('ALTER TABLE installments ADD COLUMN invoice_payment_id INTEGER')
 
+    # v1.4: tabela investments é nova (o schema.sql cria). Contas antigas do tipo 'investimento' não são
+    # movidas sozinhas: o app não sabe a liquidez nem o vencimento delas.
+
 
 def _preencher_mes_referencia(conn):
     """Aplica as regras de services/contas.py aos lançamentos que já existiam."""
