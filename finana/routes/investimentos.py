@@ -1,8 +1,9 @@
 from flask import Blueprint, flash, redirect, render_template, request, url_for
 
 from finana.db import conectar
+from finana.services import indices
 from finana.services import investimentos as svc
-from finana.utils import ErroNegocio, agora, data_valida, dinheiro, texto_obrigatorio
+from finana.utils import ErroNegocio, agora, data_valida, dinheiro, taxa_opcional, texto_obrigatorio
 
 bp = Blueprint('investimentos', __name__)
 
@@ -27,11 +28,15 @@ def index():
                     _data(f.get('date')),
                     f.get('liquidity'),
                     vencimento.strftime('%Y-%m-%d') if vencimento else None,
+                    f.get('index_kind') or 'manual',
+                    taxa_opcional(f.get('index_rate')),
                 )
+            indices.atualizar_em_segundo_plano()
         except ErroNegocio as e:
             flash(str(e), 'erro')
         return redirect(url_for('investimentos.index'))
 
+    indices.atualizar_em_segundo_plano()
     with conectar() as conn:
         grupos = svc.listar(conn)
         totais = svc.totais(conn)
@@ -41,6 +46,7 @@ def index():
         totais=totais,
         tipos=svc.TIPOS,
         liquidez=svc.LIQUIDEZ,
+        indices=svc.INDICES,
         hoje=agora().strftime('%Y-%m-%d'),
     )
 
@@ -52,6 +58,19 @@ def atualizar(id):
             svc.atualizar_valor(
                 conn, id, dinheiro(request.form.get('amount'), 'Valor'), _data(request.form.get('date'))
             )
+    except ErroNegocio as e:
+        flash(str(e), 'erro')
+    return redirect(url_for('investimentos.index'))
+
+
+@bp.route('/investimentos/<int:id>/indice', methods=['POST'])
+def indice(id):
+    try:
+        with conectar() as conn:
+            svc.definir_indice(
+                conn, id, request.form.get('index_kind') or 'manual', taxa_opcional(request.form.get('index_rate'))
+            )
+        indices.atualizar_em_segundo_plano()
     except ErroNegocio as e:
         flash(str(e), 'erro')
     return redirect(url_for('investimentos.index'))

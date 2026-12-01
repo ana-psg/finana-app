@@ -8,6 +8,7 @@ import pytest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
+os.environ['ANAFINS_SEM_INTERNET'] = '1'  # índices do Banco Central: os testes não usam a rede
 os.environ['ANAFINS_DB'] = os.path.join(tempfile.mkdtemp(prefix='anafins-teste-'), 'teste.db')
 
 from finana.db import DB_FILE

@@ -1,6 +1,7 @@
 from flask import Blueprint, render_template
 
 from finana.db import conectar
+from finana.services import indices
 from finana.services.relatorio import visao_geral
 from finana.utils import mes_atual
 
@@ -9,6 +10,7 @@ bp = Blueprint('dashboard', __name__)
 
 @bp.route('/')
 def index():
+    indices.atualizar_em_segundo_plano()
     with conectar() as conn:
         v = visao_geral(conn, mes_atual())
         contas_lista = conn.execute(
