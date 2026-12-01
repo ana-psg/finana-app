@@ -125,6 +125,11 @@ def _migrar(conn):
         conn.execute("ALTER TABLE investments ADD COLUMN index_kind TEXT NOT NULL DEFAULT 'manual'")
         conn.execute('ALTER TABLE investments ADD COLUMN index_rate REAL')
 
+    # v2.3: Tesouro a preço de mercado (tabela bond_prices é nova; o schema.sql cria)
+    if 'bond_type' not in _colunas(conn, 'investments'):
+        conn.execute('ALTER TABLE investments ADD COLUMN bond_type TEXT')
+        conn.execute('ALTER TABLE investments ADD COLUMN bond_quantity REAL')
+
 
 def _preencher_mes_referencia(conn):
     """Aplica as regras de services/contas.py aos lançamentos que já existiam."""

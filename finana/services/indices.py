@@ -2,12 +2,14 @@
 # services/indices.py - CDI, Selic e IPCA do Banco Central, para estimar quanto os investimentos renderam
 # Os índices são públicos (API SGS do Banco Central): o app só baixa números, não envia nada seu.
 # Ficam guardados na tabela index_rates; sem internet, a conta usa o que já foi baixado.
+# Tesouro Direto a preço de mercado: tabela oficial de preços do Tesouro Transparente (tabela bond_prices).
 # =============================================================
 
 import json
 import logging
 import os
 import threading
+import urllib.error
 import urllib.request
 from datetime import date, datetime, timedelta
 
@@ -23,6 +25,13 @@ URL = 'https://api.bcb.gov.br/dados/serie/bcdata.sgs.{codigo}/dados?formato=json
 DIAS_PADRAO = 400  # banco vazio: baixa pouco mais de um ano
 CHAVE_ULTIMA = 'indices_baixados_em'
 
+# Preços e taxas do Tesouro Direto (todo o histórico, ~15 MB): só as linhas dos títulos cadastrados são guardadas
+URL_TESOURO = (
+    'https://www.tesourotransparente.gov.br/ckan/dataset/df56aa42-484a-4a59-8184-7676580c81e3/resource/'
+    '796d2059-14e9-44e3-80c9-2d9e30b405c1/download/PrecoTaxaTesouroDireto.csv'
+)
+DIAS_PRECOS = 30  # guarda só o último mês de preços
+
 _trava = threading.Lock()
 
 
@@ -30,14 +39,88 @@ def baixar_serie(codigo, de, ate, timeout=20):
     """[(data 'AAAA-MM-DD', valor)] da série entre as datas (date). Erro de rede sobe como exceção."""
     url = URL.format(codigo=codigo, de=de.strftime('%d/%m/%Y'), ate=ate.strftime('%d/%m/%Y'))
     pedido = urllib.request.Request(url, headers={'Accept': 'application/json', 'User-Agent': 'AnaFins'})
-    with urllib.request.urlopen(pedido, timeout=timeout) as resp:
-        dados = json.loads(resp.read().decode('utf-8'))
+    try:
+        with urllib.request.urlopen(pedido, timeout=timeout) as resp:
+            dados = json.loads(resp.read().decode('utf-8'))
+    except urllib.error.HTTPError as e:
+        if e.code == 404:  # a API responde 404 quando ainda não há dado novo no período
+            return []
+        raise
     return [(datetime.strptime(d['data'], '%d/%m/%Y').strftime('%Y-%m-%d'), float(d['valor'])) for d in dados]
 
 
-def atualizar_cache(baixar=baixar_serie, hoje=None):
-    """Baixa o que falta de cada série desde a última data guardada. Retorna True se todas vieram."""
+def _data_br(texto):
+    return datetime.strptime(texto, '%d/%m/%Y').strftime('%Y-%m-%d')
+
+
+def baixar_precos_tesouro(titulos, desde, timeout=120):
+    """[(tipo, vencimento, data, PU base)] dos títulos pedidos ({(tipo, 'AAAA-MM-DD')}) a partir de `desde`.
+
+    CSV: Tipo Titulo;Data Vencimento;Data Base;Taxa Compra;Taxa Venda;PU Compra;PU Venda;PU Base (vírgula decimal).
+    """
+    pedido = urllib.request.Request(URL_TESOURO, headers={'User-Agent': 'AnaFins'})
+    linhas = []
+    with urllib.request.urlopen(pedido, timeout=timeout) as resp:
+        for bruta in resp:
+            partes = bruta.decode('utf-8', errors='replace').strip().split(';')
+            if len(partes) < 8 or partes[0] == 'Tipo Titulo':
+                continue
+            try:
+                chave = (partes[0], _data_br(partes[1]))
+                if chave not in titulos:
+                    continue
+                dia = _data_br(partes[2])
+                preco = float(partes[7].replace('.', '').replace(',', '.'))
+            except ValueError:
+                continue
+            if dia >= desde.isoformat() and preco > 0:
+                linhas.append((*chave, dia, preco))
+    return linhas
+
+
+def _atualizar_precos_tesouro(baixar_tesouro, hoje):
+    """Baixa os preços dos títulos a mercado cadastrados. Retorna False se falhou."""
+    with conectar() as conn:
+        titulos = {
+            (t, v)
+            for t, v in conn.execute(
+                "SELECT bond_type, maturity_date FROM investments WHERE is_active = 1 AND index_kind = 'tesouro_mercado'"
+            ).fetchall()
+        }
+    if not titulos:
+        return True
+    try:
+        linhas = baixar_tesouro(titulos, hoje - timedelta(days=DIAS_PRECOS))
+    except Exception as e:
+        log.warning('Não consegui baixar os preços do Tesouro: %s', e)
+        return False
+    with conectar() as conn:
+        conn.executemany(
+            'INSERT OR REPLACE INTO bond_prices (bond_type, maturity_date, date, price) VALUES (?, ?, ?, ?)', linhas
+        )
+        conn.execute('DELETE FROM bond_prices WHERE date < ?', ((hoje - timedelta(days=DIAS_PRECOS)).isoformat(),))
+    return True
+
+
+def preco_tesouro(conn, tipo, vencimento, ate):
+    """(data 'AAAA-MM-DD', PU) mais recente até `ate` (date), ou None."""
+    return conn.execute(
+        'SELECT date, price FROM bond_prices WHERE bond_type = ? AND maturity_date = ? AND date <= ? '
+        'ORDER BY date DESC LIMIT 1',
+        (tipo, vencimento, ate.isoformat()),
+    ).fetchone()
+
+
+def pedir_nova_atualizacao(conn):
+    """Título novo cadastrado: na próxima tela, baixa de novo (mesmo que já tenha baixado hoje)."""
+    config.definir(conn, CHAVE_ULTIMA, '')
+
+
+def atualizar_cache(baixar=baixar_serie, hoje=None, baixar_tesouro=baixar_precos_tesouro):
+    """Baixa o que falta de cada série desde a última data guardada e os preços do Tesouro.
+    Retorna True se tudo veio."""
     hoje = hoje or agora().date()
+    precos_ok = _atualizar_precos_tesouro(baixar_tesouro, hoje)
     with conectar() as conn:
         ultimas = dict(conn.execute('SELECT series, MAX(date) FROM index_rates GROUP BY series').fetchall())
         mais_antiga = conn.execute(
@@ -64,6 +147,7 @@ def atualizar_cache(baixar=baixar_serie, hoje=None):
                 'INSERT OR REPLACE INTO index_rates (series, date, value) VALUES (?, ?, ?)',
                 [(serie, d, v) for d, v in linhas],
             )
+        tudo_certo = tudo_certo and precos_ok
         if tudo_certo:
             config.definir(conn, CHAVE_ULTIMA, hoje.isoformat())
     return tudo_certo

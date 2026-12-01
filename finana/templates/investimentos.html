@@ -59,9 +59,20 @@
                     {% for valor, nome in indices.items() %}<option value="{{ valor }}">{{ nome }}</option>{% endfor %}
                 </select>
             </div>
-            <div>
+            <div data-campo="taxa">
                 <label for="inv-taxa" class="block text-xs text-gray-400 mb-1">Taxa (%)</label>
                 <input id="inv-taxa" type="text" name="index_rate" inputmode="decimal" class="w-full px-4 py-2 rounded-xl text-sm" placeholder="Ex: 100 (do CDI) ou 6,5 (ao ano)">
+            </div>
+            <div data-campo="tesouro" class="hidden">
+                <label for="inv-titulo" class="block text-xs text-gray-400 mb-1">Título do Tesouro</label>
+                <select id="inv-titulo" name="bond_type" class="w-full px-4 py-2 rounded-xl text-sm">
+                    {% for t in titulos %}<option value="{{ t }}">{{ t }}</option>{% endfor %}
+                </select>
+            </div>
+            <div data-campo="tesouro" class="hidden">
+                <label for="inv-qtd" class="block text-xs text-gray-400 mb-1">Quantidade de títulos</label>
+                <input id="inv-qtd" type="text" name="bond_quantity" inputmode="decimal" class="w-full px-4 py-2 rounded-xl text-sm" placeholder="Ex: 0,3 (está no extrato do Tesouro Direto)">
+                <p class="text-xs text-gray-500 mt-1">Use também o vencimento acima: é por ele que o app acha o preço.</p>
             </div>
             <button type="submit" class="mt-2 py-3 rounded-xl bg-marca text-white font-bold text-sm hover:opacity-90 transition-opacity">Cadastrar Investimento</button>
         </form>
@@ -84,14 +95,16 @@
                                 {% if i.indice_texto %}{{ i.indice_texto }} · {% endif %}{{ liquidez[i.liquidity] }}{% if i.maturity_date %} · vence em {{ i.maturity_date | data_br }}{% endif %}
                             </p>
                             <p class="text-xs text-gray-500">
-                                {% if i.estimado %}{{ i.amount | brl }} em {{ i.balance_date | data_br }} + {{ i.rendeu | brl }} estimado
-                                {% elif i.sem_indice %}valor de {{ i.balance_date | data_br }} · índices ainda não baixados (precisa de internet)
+                                {% if i.mercado %}preço do Tesouro de {{ i.mercado | data_br }} · {{ '+' if i.rendeu >= 0 }}{{ i.rendeu | brl }} desde {{ i.amount | brl }} em {{ i.balance_date | data_br }}
+                                {% elif i.estimado %}{{ i.amount | brl }} em {{ i.balance_date | data_br }} + {{ i.rendeu | brl }} estimado
+                                {% elif i.sem_indice %}valor de {{ i.balance_date | data_br }} · {{ 'preço do Tesouro' if i.index_kind == 'tesouro_mercado' else 'índices' }} ainda não baixado{{ '' if i.index_kind == 'tesouro_mercado' else 's' }} (precisa de internet)
                                 {% else %}valor de {{ i.balance_date | data_br }}{% endif %}
                             </p>
                         </div>
                         <div class="text-right">
                             <span class="font-bold text-white text-sm whitespace-nowrap">{{ i.valor | brl }}</span>
-                            {% if i.estimado %}<p class="text-xs text-emerald-400">estimado</p>{% endif %}
+                            {% if i.mercado %}<p class="text-xs text-emerald-400">mercado</p>
+                            {% elif i.estimado %}<p class="text-xs text-emerald-400">estimado</p>{% endif %}
                         </div>
                     </div>
                     <details class="mt-2">
@@ -106,7 +119,11 @@
                                 <select name="index_kind" aria-label="Índice de {{ i.name }}" class="px-3 py-1 rounded-xl text-sm">
                                     {% for valor, nome in indices.items() %}<option value="{{ valor }}"{% if valor == i.index_kind %} selected{% endif %}>{{ nome }}</option>{% endfor %}
                                 </select>
-                                <input type="text" name="index_rate" inputmode="decimal" value="{{ '%g' | format(i.index_rate) | replace('.', ',') if i.index_rate is not none else '' }}" aria-label="Taxa de {{ i.name }} em %" class="px-3 py-1 rounded-xl text-sm w-24" placeholder="Taxa %">
+                                <input type="text" name="index_rate" data-campo="taxa" inputmode="decimal" value="{{ '%g' | format(i.index_rate) | replace('.', ',') if i.index_rate is not none else '' }}" aria-label="Taxa de {{ i.name }} em %" class="px-3 py-1 rounded-xl text-sm w-24" placeholder="Taxa %">
+                                <select name="bond_type" data-campo="tesouro" aria-label="Título do Tesouro de {{ i.name }}" class="px-3 py-1 rounded-xl text-sm hidden">
+                                    {% for t in titulos %}<option value="{{ t }}"{% if t == i.bond_type %} selected{% endif %}>{{ t }}</option>{% endfor %}
+                                </select>
+                                <input type="text" name="bond_quantity" data-campo="tesouro" inputmode="decimal" value="{{ '%g' | format(i.bond_quantity) | replace('.', ',') if i.bond_quantity is not none else '' }}" aria-label="Quantidade de títulos de {{ i.name }}" class="px-3 py-1 rounded-xl text-sm w-24 hidden" placeholder="Qtd. títulos">
                                 <button type="submit" class="text-xs font-semibold px-3 py-1 rounded bg-borda text-white">Salvar índice</button>
                             </form>
                             <form action="{{ url_for('investimentos.encerrar', id=i.id) }}" method="POST" onsubmit="return confirm('Encerrar este investimento? Ele sai da lista (resgatado por inteiro).');">
@@ -123,9 +140,9 @@
         {% endfor %}
 
         <p class="text-xs text-gray-500">
-            Estimativa bruta (antes de IR e taxas), com CDI, Selic e IPCA do Banco Central. Tesouro prefixado e IPCA+
-            são estimados pela taxa contratada: o preço de venda antes do vencimento pode ser diferente.
-            Salvar um valor novo corrige a base da conta.
+            Estimativa bruta (antes de IR e taxas), com CDI, Selic e IPCA do Banco Central. No Tesouro, prefira
+            "preço de mercado": o app usa o preço oficial do dia (Tesouro Transparente, com um dia de atraso) vezes a
+            quantidade de títulos, como no extrato. Salvar um valor novo corrige a base da conta.
         </p>
 
         <div class="card text-center">
@@ -137,4 +154,19 @@
         </div>
     </div>
 </div>
+
+<script>
+    // Índice "Tesouro: preço de mercado" pede título e quantidade; os outros pedem a taxa
+    document.querySelectorAll('select[name="index_kind"]').forEach(function (sel) {
+        function ajustar() {
+            var mercado = sel.value === 'tesouro_mercado';
+            sel.form.querySelectorAll('[data-campo="tesouro"]').forEach(function (e) { e.classList.toggle('hidden', !mercado); });
+            sel.form.querySelectorAll('[data-campo="taxa"]').forEach(function (e) {
+                e.classList.toggle('hidden', mercado || sel.value === 'manual');
+            });
+        }
+        sel.addEventListener('change', ajustar);
+        ajustar();
+    });
+</script>
 {% endblock %}

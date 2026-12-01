@@ -29,7 +29,19 @@ CREATE TABLE IF NOT EXISTS investments (
     -- rendimento estimado a partir de amount/balance_date: 'manual' (não estima), 'cdi', 'selic', 'ipca', 'prefixado'
     -- index_rate: % do CDI/Selic (100 = 100%) ou % ao ano (IPCA + taxa, prefixado)
     index_kind     TEXT    NOT NULL DEFAULT 'manual',
-    index_rate     REAL
+    index_rate     REAL,
+    -- index_kind 'tesouro_mercado': valor = bond_quantity x preço do dia do título (bond_type + maturity_date)
+    bond_type      TEXT,
+    bond_quantity  REAL
+);
+
+-- Preços diários do Tesouro Direto (PU base da manhã, Tesouro Transparente); só dos títulos cadastrados
+CREATE TABLE IF NOT EXISTS bond_prices (
+    bond_type      TEXT NOT NULL,
+    maturity_date  TEXT NOT NULL,
+    date           TEXT NOT NULL,
+    price          REAL NOT NULL,
+    PRIMARY KEY (bond_type, maturity_date, date)
 );
 
 -- Índices do Banco Central (services/indices.py): cdi/selic em % ao dia, ipca em % no mês (date = dia 1)
