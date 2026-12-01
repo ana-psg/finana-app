@@ -25,7 +25,19 @@ CREATE TABLE IF NOT EXISTS investments (
     balance_date   TEXT    NOT NULL,
     liquidity      TEXT    NOT NULL DEFAULT 'diaria',
     maturity_date  TEXT,
-    is_active      INTEGER DEFAULT 1
+    is_active      INTEGER DEFAULT 1,
+    -- rendimento estimado a partir de amount/balance_date: 'manual' (não estima), 'cdi', 'selic', 'ipca', 'prefixado'
+    -- index_rate: % do CDI/Selic (100 = 100%) ou % ao ano (IPCA + taxa, prefixado)
+    index_kind     TEXT    NOT NULL DEFAULT 'manual',
+    index_rate     REAL
+);
+
+-- Índices do Banco Central (services/indices.py): cdi/selic em % ao dia, ipca em % no mês (date = dia 1)
+CREATE TABLE IF NOT EXISTS index_rates (
+    series  TEXT NOT NULL,
+    date    TEXT NOT NULL,
+    value   REAL NOT NULL,
+    PRIMARY KEY (series, date)
 );
 
 -- Cartões de crédito

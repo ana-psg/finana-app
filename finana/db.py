@@ -120,6 +120,11 @@ def _migrar(conn):
     # v1.4: tabela investments é nova (o schema.sql cria). Contas antigas do tipo 'investimento' não são
     # movidas sozinhas: o app não sabe a liquidez nem o vencimento delas.
 
+    # v2.2: rendimento estimado pelo índice (tabela index_rates é nova; o schema.sql cria)
+    if 'index_kind' not in _colunas(conn, 'investments'):
+        conn.execute("ALTER TABLE investments ADD COLUMN index_kind TEXT NOT NULL DEFAULT 'manual'")
+        conn.execute('ALTER TABLE investments ADD COLUMN index_rate REAL')
+
 
 def _preencher_mes_referencia(conn):
     """Aplica as regras de services/contas.py aos lançamentos que já existiam."""

@@ -57,6 +57,16 @@ def dinheiro(value, campo) -> float:
     return numero
 
 
+def taxa_opcional(value):
+    """Taxa em % ('100', '6,5', '12.4'); vazio -> None. Texto inválido avisa."""
+    if not str(value or '').strip():
+        return None
+    s = str(value).replace('%', '').replace(' ', '').replace(',', '.')
+    if not re.fullmatch(r'-?\d{1,3}(\.\d{1,4})?', s):
+        raise ErroNegocio('Taxa inválida. Use só números, como 100, 6,5 ou 0,085.')
+    return float(s)
+
+
 def brl(value) -> str:
     """Formata como moeda brasileira: 'R$ 1.234,56'. Aceita None/str/float e nunca estoura."""
     try:
