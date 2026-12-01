@@ -150,3 +150,121 @@ def test_selic_mais_taxa(c):  # noqa: F811
         item = investimentos.listar(conn, date(2026, 12, 2))[0]['itens'][0]
     assert item['valor'] == round(1000 * 1.0005**2 * 1.00085 ** (2 / 252), 2)
     assert item['indice_texto'] == 'Selic + 0,085% a.a.'
+
+
+# ---------------------------------------------------------------- Tesouro a preço de mercado
+
+
+def _tesouro(c, **extra):  # noqa: F811
+    dados = dict(
+        kind='tesouro',
+        name='Pre',
+        amount='500',
+        date='2026-11-30',
+        maturity_date='2031-01-01',
+        index_kind='tesouro_mercado',
+        bond_type='Tesouro Prefixado',
+        bond_quantity='0,5',
+    )
+    dados.update(extra)
+    return _novo(c, **dados)
+
+
+def _precos(linhas):
+    with conectar() as conn:
+        conn.executemany('INSERT INTO bond_prices VALUES (?, ?, ?, ?)', linhas)
+
+
+def test_tesouro_mercado_usa_quantidade_vezes_ultimo_preco(c):  # noqa: F811
+    r = _tesouro(c)
+    assert 'preço do Tesouro ainda não baixado' in r.get_data(as_text=True)
+    _precos(
+        [
+            ('Tesouro Prefixado', '2031-01-01', '2026-11-30', 1000.0),
+            ('Tesouro Prefixado', '2031-01-01', '2026-12-01', 990.0),
+            ('Tesouro Prefixado', '2027-01-01', '2026-12-01', 5.0),  # outro vencimento: não conta
+        ]
+    )
+    with conectar() as conn:
+        item = investimentos.listar(conn, date(2026, 12, 2))[0]['itens'][0]
+    assert item['valor'] == 495.0 and item['rendeu'] == -5.0 and item['mercado'] == '2026-12-01'
+    assert item['indice_texto'] == '0,5 título a preço de mercado'
+    html = c.get('/investimentos').get_data(as_text=True)
+    assert 'preço do Tesouro de' in html and 'mercado' in html
+
+
+def test_tesouro_mercado_preco_mais_velho_que_o_valor_digitado_fica_o_digitado(c):  # noqa: F811
+    _tesouro(c, date='2026-12-02')
+    _precos([('Tesouro Prefixado', '2031-01-01', '2026-12-01', 990.0)])
+    with conectar() as conn:
+        assert investimentos.totais(conn, date(2026, 12, 2))['total'] == 500
+
+
+def test_tesouro_mercado_exige_titulo_quantidade_e_vencimento(c):  # noqa: F811
+    assert 'quantidade de títulos' in _tesouro(c, bond_quantity='').get_data(as_text=True)
+    assert 'Quantidade inválida' in _tesouro(c, bond_quantity='abc').get_data(as_text=True)
+    assert 'Escolha o título' in _tesouro(c, bond_type='Tesouro Inventado').get_data(as_text=True)
+    assert 'precisa do vencimento' in _tesouro(c, maturity_date='').get_data(as_text=True)
+    assert um('SELECT COUNT(*) FROM investments') == 0
+
+
+def test_trocar_para_tesouro_mercado_pede_novo_download(c):  # noqa: F811
+    _novo(c, kind='tesouro', maturity_date='2031-01-01')
+    iid = um('SELECT id FROM investments')
+    with conectar() as conn:
+        conn.execute("INSERT OR REPLACE INTO settings (key, value) VALUES ('indices_baixados_em', '2026-12-01')")
+    c.post(
+        f'/investimentos/{iid}/indice',
+        data=dict(index_kind='tesouro_mercado', bond_type='Tesouro Prefixado', bond_quantity='0,42'),
+    )
+    assert um('SELECT bond_quantity FROM investments') == 0.42
+    assert um("SELECT value FROM settings WHERE key = 'indices_baixados_em'") == ''
+
+
+def test_baixar_precos_guarda_so_os_titulos_cadastrados(c):  # noqa: F811
+    from finana.services import indices
+
+    _tesouro(c)
+    pedidos = []
+
+    def baixar_tesouro(titulos, desde):
+        pedidos.append(titulos)
+        return [('Tesouro Prefixado', '2031-01-01', '2026-11-30', 585.6)]
+
+    indices.atualizar_cache(lambda *a: [], hoje=date(2026, 12, 1), baixar_tesouro=baixar_tesouro)
+    assert pedidos == [{('Tesouro Prefixado', '2031-01-01')}]
+    assert um('SELECT price FROM bond_prices') == 585.6
+
+
+def test_ler_csv_do_tesouro(c, monkeypatch):  # noqa: F811
+    import io
+
+    from finana.services import indices
+
+    csv = (
+        b'Tipo Titulo;Data Vencimento;Data Base;Taxa Compra Manha;Taxa Venda Manha;PU Compra Manha;PU Venda Manha;PU Base Manha\n'
+        b'Tesouro Prefixado;01/01/2031;30/11/2026;13,97;14,09;588,41;585,60;585,60\n'
+        b'Tesouro Selic;01/03/2029;30/11/2026;0,06;0,07;20380,47;20365,46;20.365,46\n'
+        b'Tesouro Prefixado;01/01/2031;01/01/2020;10;10;300;300;300\n'
+        b'Tesouro IPCA+;15/05/2035;30/11/2026;7,44;7,56;2617,47;2592,00;2592,00\n'
+    )
+    monkeypatch.setattr(indices.urllib.request, 'urlopen', lambda *a, **k: io.BytesIO(csv))
+    linhas = indices.baixar_precos_tesouro(
+        {('Tesouro Prefixado', '2031-01-01'), ('Tesouro Selic', '2029-03-01')}, date(2026, 11, 1)
+    )
+    assert linhas == [
+        ('Tesouro Prefixado', '2031-01-01', '2026-11-30', 585.6),
+        ('Tesouro Selic', '2029-03-01', '2026-11-30', 20365.46),
+    ]
+
+
+def test_api_do_banco_central_sem_dado_novo_nao_e_falha(c, monkeypatch):  # noqa: F811
+    import urllib.error
+
+    from finana.services import indices
+
+    def sem_dado(*a, **k):
+        raise urllib.error.HTTPError('url', 404, 'Not Found', {}, None)
+
+    monkeypatch.setattr(indices.urllib.request, 'urlopen', sem_dado)
+    assert indices.baixar_serie(12, date(2026, 12, 1), date(2026, 12, 1)) == []

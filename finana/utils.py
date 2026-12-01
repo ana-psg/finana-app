@@ -188,3 +188,13 @@ def register_jinja_filters(app: Flask) -> None:
     app.jinja_env.globals['pedido_local'] = is_local_request
     app.jinja_env.globals['brl'] = brl
     app.jinja_env.globals['lista_meses'] = lista_meses
+
+
+def quantidade_opcional(value):
+    """Quantidade de títulos ('0,3', '1', '12.5'); vazio -> None. Texto inválido avisa."""
+    s = str(value or '').replace(' ', '').replace(',', '.')
+    if not s:
+        return None
+    if not re.fullmatch(r'\d{1,6}(\.\d{1,4})?', s):
+        raise ErroNegocio('Quantidade inválida. Use só números, como 0,3.')
+    return float(s)

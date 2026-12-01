@@ -3,7 +3,15 @@ from flask import Blueprint, flash, redirect, render_template, request, url_for
 from finana.db import conectar
 from finana.services import indices
 from finana.services import investimentos as svc
-from finana.utils import ErroNegocio, agora, data_valida, dinheiro, taxa_opcional, texto_obrigatorio
+from finana.utils import (
+    ErroNegocio,
+    agora,
+    data_valida,
+    dinheiro,
+    quantidade_opcional,
+    taxa_opcional,
+    texto_obrigatorio,
+)
 
 bp = Blueprint('investimentos', __name__)
 
@@ -30,6 +38,8 @@ def index():
                     vencimento.strftime('%Y-%m-%d') if vencimento else None,
                     f.get('index_kind') or 'manual',
                     taxa_opcional(f.get('index_rate')),
+                    f.get('bond_type'),
+                    quantidade_opcional(f.get('bond_quantity')),
                 )
             indices.atualizar_em_segundo_plano()
         except ErroNegocio as e:
@@ -47,6 +57,7 @@ def index():
         tipos=svc.TIPOS,
         liquidez=svc.LIQUIDEZ,
         indices=svc.INDICES,
+        titulos=svc.TITULOS_TESOURO,
         hoje=agora().strftime('%Y-%m-%d'),
     )
 
@@ -67,8 +78,14 @@ def atualizar(id):
 def indice(id):
     try:
         with conectar() as conn:
+            f = request.form
             svc.definir_indice(
-                conn, id, request.form.get('index_kind') or 'manual', taxa_opcional(request.form.get('index_rate'))
+                conn,
+                id,
+                f.get('index_kind') or 'manual',
+                taxa_opcional(f.get('index_rate')),
+                f.get('bond_type'),
+                quantidade_opcional(f.get('bond_quantity')),
             )
         indices.atualizar_em_segundo_plano()
     except ErroNegocio as e:

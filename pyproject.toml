@@ -1,6 +1,6 @@
 [project]
 name = "finana"
-version = "2.2.0"
+version = "2.3.0"
 description = "Finana: controle financeiro pessoal e local (contas, cartões, faturas, orçamento e relatório)"
 requires-python = ">=3.11"
 
