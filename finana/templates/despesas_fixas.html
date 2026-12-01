@@ -2,7 +2,7 @@
 {% from "_macros.html" import abas_despesas, form_pagamento %}
 {% block title %}Despesas Fixas{% endblock %}
 {% block page_title %}Despesas{% endblock %}
-{% block page_subtitle %}Gerencie compromissos mensais e pague via Conta ou Cartão{% endblock %}
+{% block page_subtitle %}Mensais com vencimento e baixa; não mensais só registradas, com o valor aproximado{% endblock %}
 
 
 {% block content %}
@@ -29,12 +29,23 @@
                 <input type="text" name="description" required class="w-full px-4 py-2 rounded-xl text-sm" placeholder="Ex: Netflix">
             </div>
             <div>
-                <label class="block text-xs text-gray-400 mb-1">Valor (R$)</label>
-                <input type="text" name="amount" required class="w-full px-4 py-2 rounded-xl text-sm" placeholder="0,00">
+                <label for="desp-rec" class="block text-xs text-gray-400 mb-1">Frequência</label>
+                <select id="desp-rec" name="recorrencia" class="w-full px-4 py-2 rounded-xl text-sm">
+                    <option value="mensal">Mensal (vencimento e baixa)</option>
+                    <option value="nao_mensal">Não mensal (só registro)</option>
+                </select>
             </div>
             <div>
-                <label class="block text-xs text-gray-400 mb-1">Dia de Vencimento</label>
-                <input type="number" name="due_day" required class="w-full px-4 py-2 rounded-xl text-sm" placeholder="Ex: 10">
+                <label for="desp-valor" class="block text-xs text-gray-400 mb-1"><span data-rec="mensal">Valor (R$)</span><span data-rec="nao_mensal" class="hidden">Valor aproximado de cada compra (R$)</span></label>
+                <input id="desp-valor" type="text" name="amount" required class="w-full px-4 py-2 rounded-xl text-sm" placeholder="0,00">
+            </div>
+            <div data-rec="mensal">
+                <label for="desp-dia" class="block text-xs text-gray-400 mb-1">Dia de Vencimento</label>
+                <input id="desp-dia" type="number" name="due_day" min="1" max="31" required class="w-full px-4 py-2 rounded-xl text-sm" placeholder="Ex: 10">
+            </div>
+            <div data-rec="nao_mensal" class="hidden">
+                <label for="desp-freq" class="block text-xs text-gray-400 mb-1">De quanto em quanto tempo (opcional)</label>
+                <input id="desp-freq" type="text" name="frequency" maxlength="60" class="w-full px-4 py-2 rounded-xl text-sm" placeholder="Ex: a cada 6 meses">
             </div>
             <div>
                 <label class="block text-xs text-gray-400 mb-1">Categoria</label>
@@ -49,9 +60,9 @@
     </div>
 
     <div class="card lg:col-span-2">
-        <h3 class="text-lg font-bold mb-4">Despesas de {% for v, l in meses if v == mes_selecionado %}{{ l }}{% endfor %}</h3>
+        <h3 class="text-lg font-bold mb-4">Mensais: <span class="text-sm font-normal text-gray-400">{% for v, l in meses if v == mes_selecionado %}{{ l }}{% endfor %}</span></h3>
         <div class="flex flex-col gap-4">
-            {% for d in despesas_lista %}
+            {% for d in mensais %}
             <div class="border-b border-borda pb-4 flex flex-col gap-3 {% if d.payment_id %}opacity-75{% endif %}">
                 <div class="flex justify-between items-center">
                     <div class="flex items-center gap-3">
@@ -86,9 +97,53 @@
                 {% endif %}
             </div>
             {% else %}
-            <p class="text-gray-500 text-sm">Nenhuma despesa fixa cadastrada.</p>
+            <p class="text-gray-500 text-sm">Nenhuma despesa mensal cadastrada.</p>
+            {% endfor %}
+        </div>
+
+        <h3 class="text-lg font-bold mt-8 mb-1">Não mensais:</h3>
+        <p class="text-xs text-gray-500 mb-4">Só registro, com o valor aproximado. Não têm vencimento, não recebem baixa e não descontam do Disponível Real: quando comprar, lance em Lançamentos ou no cartão.</p>
+        <div class="flex flex-col gap-4">
+            {% for d in nao_mensais %}
+            <div class="border-b border-borda pb-4">
+                <div class="flex justify-between items-center gap-3">
+                    <div>
+                        <p class="font-bold text-white text-sm">{{ d.description }} <span class="text-xs text-gray-400 font-normal">({{ d.categoria }})</span></p>
+                        <p class="text-xs text-gray-500">~{{ d.amount | brl }}{% if d.frequency %} · {{ d.frequency }}{% endif %}</p>
+                    </div>
+                    <form action="{{ url_for('despesas_fixas.apagar', id=d.id) }}" method="POST" onsubmit="return confirm('Tem certeza?');">
+                        <button type="submit" aria-label="Excluir despesa {{ d.description }}" class="text-gray-500 hover:text-red-400 text-xs px-2 py-1">Excluir</button>
+                    </form>
+                </div>
+                <details class="mt-2">
+                    <summary class="text-xs text-gray-400 cursor-pointer">Editar valor ou frequência</summary>
+                    <form action="{{ url_for('despesas_fixas.atualizar_nao_mensal', id=d.id) }}" method="POST" class="flex flex-wrap items-end gap-2 mt-2">
+                        <input type="hidden" name="mes" value="{{ mes_selecionado }}">
+                        <input type="text" name="amount" required value="{{ '%.2f' | format(d.amount) | replace('.', ',') }}" aria-label="Valor aproximado de {{ d.description }}" class="px-3 py-1 rounded-xl text-sm w-28">
+                        <input type="text" name="frequency" maxlength="60" value="{{ d.frequency or '' }}" aria-label="Frequência de {{ d.description }}" class="px-3 py-1 rounded-xl text-sm w-40" placeholder="Ex: a cada 2 meses">
+                        <button type="submit" class="text-xs font-semibold px-3 py-1 rounded bg-marca text-white">Salvar</button>
+                    </form>
+                </details>
+            </div>
+            {% else %}
+            <p class="text-gray-500 text-sm">Nenhuma despesa não mensal cadastrada.</p>
             {% endfor %}
         </div>
     </div>
 </div>
+
+<script>
+    // Mensal pede o dia de vencimento; não mensal pede a frequência (e o dia deixa de ser obrigatório)
+    (function () {
+        var sel = document.getElementById('desp-rec');
+        function ajustar() {
+            sel.form.querySelectorAll('[data-rec]').forEach(function (e) {
+                e.classList.toggle('hidden', e.dataset.rec !== sel.value);
+            });
+            document.getElementById('desp-dia').required = sel.value === 'mensal';
+        }
+        sel.addEventListener('change', ajustar);
+        ajustar();
+    })();
+</script>
 {% endblock %}

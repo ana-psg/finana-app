@@ -125,6 +125,11 @@ def _migrar(conn):
         conn.execute("ALTER TABLE investments ADD COLUMN index_kind TEXT NOT NULL DEFAULT 'manual'")
         conn.execute('ALTER TABLE investments ADD COLUMN index_rate REAL')
 
+    # v2.4: despesas não mensais (só registro, sem vencimento nem baixa)
+    if 'is_monthly' not in _colunas(conn, 'fixed_expenses'):
+        conn.execute('ALTER TABLE fixed_expenses ADD COLUMN is_monthly INTEGER NOT NULL DEFAULT 1')
+        conn.execute('ALTER TABLE fixed_expenses ADD COLUMN frequency TEXT')
+
     # v2.3: Tesouro a preço de mercado (tabela bond_prices é nova; o schema.sql cria)
     if 'bond_type' not in _colunas(conn, 'investments'):
         conn.execute('ALTER TABLE investments ADD COLUMN bond_type TEXT')

@@ -86,7 +86,7 @@ def visao_geral(conn, mes):
     despesas_fixas = conn.execute(
         """
         SELECT COALESCE(SUM(amount), 0) FROM fixed_expenses
-        WHERE is_active = 1 AND id NOT IN (
+        WHERE is_active = 1 AND is_monthly = 1 AND id NOT IN (
             SELECT fixed_expense_id FROM fixed_expense_payments WHERE competence_month = ?)
     """,
         (mes,),
@@ -178,7 +178,7 @@ def relatorio_completo(conn, mes, hoje):
         FROM fixed_expenses f
         LEFT JOIN categories c ON f.category_id = c.id
         LEFT JOIN fixed_expense_payments p ON f.id = p.fixed_expense_id AND p.competence_month = ?
-        WHERE f.is_active = 1 ORDER BY f.due_day ASC
+        WHERE f.is_active = 1 AND f.is_monthly = 1 ORDER BY f.due_day ASC
     """,
         (mes,),
     ).fetchall()
