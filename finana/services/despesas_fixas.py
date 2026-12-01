@@ -1,9 +1,40 @@
 # =============================================================
-# services/despesas_fixas.py - pagar, desfazer e excluir despesas fixas
+# services/despesas_fixas.py - cadastrar, pagar, desfazer e excluir despesas fixas
+# Mensais: têm dia de vencimento, recebem baixa e entram nas obrigações do mês.
+# Não mensais (is_monthly = 0): só registro, com o valor aproximado de cada compra e a frequência
+# (ex: "a cada 6 meses"). Não têm vencimento nem baixa e não entram nas obrigações: a compra é lançada à mão.
 # =============================================================
 
 from finana.services.pagamentos import desfazer, pagar_via
 from finana.utils import ErroNegocio
+
+
+def criar(conn, descricao, valor, mensal, dia_vencimento, categoria_id, frequencia=None):
+    """Cadastra a despesa. Não mensal ignora o dia de vencimento (fica 0). Retorna o id."""
+    if valor <= 0:
+        raise ErroNegocio('Informe um valor maior que zero.')
+    frequencia = (frequencia or '').strip()[:60] or None
+    if mensal:
+        dia, frequencia = dia_vencimento, None
+    else:
+        dia = 0
+    return conn.execute(
+        'INSERT INTO fixed_expenses (description, amount, due_day, category_id, is_monthly, frequency) '
+        'VALUES (?, ?, ?, ?, ?, ?)',
+        (descricao, round(valor, 2), dia, categoria_id, 1 if mensal else 0, frequencia),
+    ).lastrowid
+
+
+def atualizar_nao_mensal(conn, despesa_id, valor, frequencia):
+    """Novo valor aproximado e frequência de uma despesa não mensal."""
+    if valor <= 0:
+        raise ErroNegocio('Informe um valor maior que zero.')
+    feito = conn.execute(
+        'UPDATE fixed_expenses SET amount = ?, frequency = ? WHERE id = ? AND is_monthly = 0',
+        (round(valor, 2), (frequencia or '').strip()[:60] or None, despesa_id),
+    ).rowcount
+    if not feito:
+        raise ErroNegocio('Despesa não encontrada.')
 
 
 def pagamento_do_mes(conn, despesa_id, mes):
@@ -17,6 +48,8 @@ def pagar(conn, despesa_id, mes, data_pagamento, via, conta_id=None, cartao_id=N
     despesa = conn.execute('SELECT * FROM fixed_expenses WHERE id = ?', (despesa_id,)).fetchone()
     if not despesa:
         raise ErroNegocio('Despesa não encontrada.')
+    if not despesa['is_monthly']:
+        raise ErroNegocio('Despesa não mensal não recebe baixa: lance a compra em Lançamentos ou no cartão.')
     if pagamento_do_mes(conn, despesa_id, mes):
         raise ErroNegocio(f'{despesa["description"]} já está paga neste mês.')
 

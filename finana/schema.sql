@@ -119,6 +119,9 @@ CREATE TABLE IF NOT EXISTS fixed_expenses (
     is_paid      INTEGER DEFAULT 0,
     paid_date    TEXT,
     is_active    INTEGER DEFAULT 1,
+    -- 0 = não mensal: só registro (valor aproximado de cada compra, sem vencimento, sem baixa); due_day fica 0
+    is_monthly   INTEGER NOT NULL DEFAULT 1,
+    frequency    TEXT,
     FOREIGN KEY (category_id) REFERENCES categories(id)
 );
 

@@ -1,5 +1,5 @@
 ; Instalador do AnaFins (Inno Setup 6). Gerar com build.ps1, que cria antes a pasta dist\AnaFins.
-#define AppVersion "2.3.0"
+#define AppVersion "2.4.0"
 
 [Setup]
 AppId={{4E9A2C71-8B3D-4F06-A5E2-1C7D9B0F3A64}
